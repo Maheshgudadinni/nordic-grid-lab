@@ -1,0 +1,288 @@
+<section class="dashboard">
+  <header class="dashboard-header">
+    <div>
+      <p class="eyebrow">Milestone 1 · Nordic Utility Operations</p>
+      <h1>Metering Points Dashboard</h1>
+      <p class="subtitle">
+        Live Electricity (kWh), Gas (m³), and Water (m³) metering points across Nordic grid areas.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" class="btn btn-secondary" (click)="meteringPointsResource.reload()">
+        Refresh
+      </button>
+      <button type="button" class="btn btn-primary" (click)="toggleCreatePanel()">
+        @if (showCreatePanel()) {
+          Close Form
+        } @else {
+          + Register Metering Point
+        }
+      </button>
+    </div>
+  </header>
+
+  @if (actionSuccess(); as successMsg) {
+    <div class="banner banner-success" role="status">
+      <span>{{ successMsg }}</span>
+      <button type="button" class="banner-close" (click)="actionSuccess.set(null)">Dismiss</button>
+    </div>
+  }
+
+  @if (actionError(); as errorMsg) {
+    <div class="banner banner-error" role="alert">
+      <span>{{ errorMsg }}</span>
+      <button type="button" class="banner-close" (click)="actionError.set(null)">Dismiss</button>
+    </div>
+  }
+
+  @if (showCreatePanel()) {
+    <section class="create-panel" aria-label="Register new metering point">
+      <h2>Register Metering Point</h2>
+      <form class="create-form" (submit)="onCreateSubmit($event)" novalidate>
+        <label class="field">
+          <span>GSRN Number (8–32 digits)</span>
+          <input
+            type="text"
+            placeholder="707057500010000099"
+            [formField]="createForm.gsrnNumber"
+          />
+          @if (createForm.gsrnNumber().touched() && createForm.gsrnNumber().invalid()) {
+            <small class="field-error">{{ createForm.gsrnNumber().errors()[0]?.message }}</small>
+          }
+        </label>
+
+        <label class="field">
+          <span>Customer Name</span>
+          <input type="text" placeholder="Fjordkraft Energi AS" [formField]="createForm.customerName" />
+          @if (createForm.customerName().touched() && createForm.customerName().invalid()) {
+            <small class="field-error">{{ createForm.customerName().errors()[0]?.message }}</small>
+          }
+        </label>
+
+        <label class="field">
+          <span>Installation Address</span>
+          <input
+            type="text"
+            placeholder="Karl Johans gate 22, Oslo"
+            [formField]="createForm.address"
+          />
+          @if (createForm.address().touched() && createForm.address().invalid()) {
+            <small class="field-error">{{ createForm.address().errors()[0]?.message }}</small>
+          }
+        </label>
+
+        <label class="field">
+          <span>Grid Area</span>
+          <select [formField]="createForm.gridArea">
+            @for (area of availableGridAreas(); track area) {
+              <option [value]="area">{{ area }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Commodity</span>
+          <select [formField]="createForm.commodityType">
+            @for (commodity of commodityOptions; track commodity) {
+              <option [value]="commodity">{{ commodity }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Status</span>
+          <select [formField]="createForm.status">
+            @for (status of statusOptions; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Monthly Usage ({{ derivedUnit() === 'm3' ? 'm³' : 'kWh' }})</span>
+          <input type="number" step="0.01" [formField]="createForm.monthlyUsage" />
+          @if (createForm.monthlyUsage().touched() && createForm.monthlyUsage().invalid()) {
+            <small class="field-error">{{ createForm.monthlyUsage().errors()[0]?.message }}</small>
+          }
+        </label>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" (click)="toggleCreatePanel()">Cancel</button>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="createForm().submitting()"
+          >
+            @if (createForm().submitting()) {
+              Saving...
+            } @else {
+              Save Metering Point
+            }
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <section class="kpi-grid" aria-label="Metering summary metrics">
+    <app-kpi-card
+      label="Visible Metering Points"
+      [value]="kpis().totalCount.toString()"
+      [hint]="kpis().activeCount + ' active · ' + kpis().pendingCount + ' pending · ' + kpis().disconnectedCount + ' disconnected'"
+      accent="brand"
+    />
+    <app-kpi-card
+      label="Electricity Volume"
+      [value]="kpis().electricityLabel"
+      hint="Aggregated active & inactive kWh"
+      accent="electric"
+    />
+    <app-kpi-card
+      label="Gas & Water Volume"
+      [value]="kpis().volumeLabel"
+      hint="Aggregated volumetric usage (m³)"
+      accent="water"
+    />
+  </section>
+
+  <section class="toolbar" aria-label="Filter metering points">
+    <div class="commodity-tabs" role="tablist" aria-label="Filter by commodity">
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="selectedCommodity() === 'All'"
+        (click)="setCommodityFilter('All')"
+      >
+        All Commodities
+      </button>
+      @for (commodity of commodityOptions; track commodity) {
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="selectedCommodity() === commodity"
+          (click)="setCommodityFilter(commodity)"
+        >
+          {{ commodity }}
+        </button>
+      }
+    </div>
+
+    <div class="filter-controls">
+      <label class="inline-filter">
+        <span class="sr-only">Grid Area</span>
+        <select [value]="selectedGridArea()" (change)="onGridAreaChange($event)">
+          <option value="All">All Grid Areas</option>
+          @for (area of availableGridAreas(); track area) {
+            <option [value]="area">{{ area }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="inline-filter search-box">
+        <span class="sr-only">Search metering points</span>
+        <input
+          type="search"
+          placeholder="Search GSRN, customer, address..."
+          [value]="searchQuery()"
+          (input)="onSearchInput($event)"
+        />
+      </label>
+
+      @if (selectedCommodity() !== 'All' || selectedGridArea() !== 'All' || searchQuery()) {
+        <button type="button" class="btn btn-ghost" (click)="resetFilters()">Reset</button>
+      }
+    </div>
+  </section>
+
+  <section class="table-card" aria-label="Metering points list">
+    @if (meteringPointsResource.isLoading()) {
+      <div class="state-box">Loading Nordic metering points...</div>
+    } @else if (resourceErrorMessage(); as loadError) {
+      <div class="state-box state-error">
+        <p>{{ loadError }}</p>
+        <button type="button" class="btn btn-secondary" (click)="meteringPointsResource.reload()">
+          Retry
+        </button>
+      </div>
+    } @else if (filteredPoints().length === 0) {
+      <div class="state-box">
+        <p>No metering points match the current filters.</p>
+        <button type="button" class="btn btn-secondary" (click)="resetFilters()">Clear Filters</button>
+      </div>
+    } @else {
+      <div class="table-scroll">
+        <table class="metering-table">
+          <thead>
+            <tr>
+              <th>GSRN</th>
+              <th>Customer &amp; Address</th>
+              <th>Grid Area</th>
+              <th>Commodity</th>
+              <th>Status</th>
+              <th class="numeric">Monthly Usage</th>
+              <th class="actions-col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (point of filteredPoints(); track point.id) {
+              <tr>
+                <td class="mono">{{ point.gsrnNumber }}</td>
+                <td>
+                  <div class="customer-name">{{ point.customerName }}</div>
+                  <div class="customer-address">{{ point.address }}</div>
+                </td>
+                <td>
+                  <span class="grid-badge">{{ point.gridArea }}</span>
+                </td>
+                <td>
+                  @switch (point.commodityType) {
+                    @case ('Electricity') {
+                      <span class="commodity-pill commodity-electricity">⚡ Electricity</span>
+                    }
+                    @case ('Gas') {
+                      <span class="commodity-pill commodity-gas">🔥 Gas</span>
+                    }
+                    @case ('Water') {
+                      <span class="commodity-pill commodity-water">💧 Water</span>
+                    }
+                  }
+                </td>
+                <td>
+                  @switch (point.status) {
+                    @case ('Active') {
+                      <span class="status-pill status-active">Active</span>
+                    }
+                    @case ('Pending') {
+                      <span class="status-pill status-pending">Pending</span>
+                    }
+                    @case ('Disconnected') {
+                      <span class="status-pill status-disconnected">Disconnected</span>
+                    }
+                  }
+                </td>
+                <td class="numeric usage-cell">
+                  {{ point.monthlyUsage | unitFormat: point.unit }}
+                </td>
+                <td class="actions-col">
+                  <button
+                    type="button"
+                    class="btn btn-danger-ghost"
+                    [disabled]="deletingId() === point.id"
+                    (click)="onDeletePoint(point)"
+                  >
+                    @if (deletingId() === point.id) {
+                      Removing...
+                    } @else {
+                      Delete
+                    }
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</section>

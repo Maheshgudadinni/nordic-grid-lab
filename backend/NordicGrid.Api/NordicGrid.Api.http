@@ -1,0 +1,6 @@
+@NordicGrid.Api_HostAddress = http://localhost:5260
+
+GET {{NordicGrid.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
